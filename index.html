@@ -1,0 +1,822 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drawing App Simetri</title>
+
+<style>
+*{
+    box-sizing:border-box;
+}
+
+body{
+    margin:0;
+    background:#111;
+    color:white;
+    font-family:Arial;
+    overflow:hidden;
+}
+
+.app{
+    display:grid;
+    grid-template-columns:80px 250px 1fr 250px;
+    height:100vh;
+}
+
+.side,
+.left,
+.right{
+    background:#1b1b1b;
+    padding:10px;
+    border-right:1px solid #333;
+}
+
+.right{
+    border-left:1px solid #333;
+}
+
+button,
+input,
+select{
+    width:100%;
+    margin:5px 0;
+    padding:8px;
+    border:0;
+    border-radius:8px;
+}
+
+button{
+    background:#333;
+    color:white;
+    cursor:pointer;
+}
+
+button:hover{
+    background:#267cff;
+}
+
+.panel{
+    background:#242424;
+    padding:10px;
+    border-radius:12px;
+    margin-bottom:10px;
+}
+
+.canvasBox{
+    position:relative;
+    background:#555;
+    overflow:hidden;
+}
+
+.paper{
+    position:absolute;
+    left:40px;
+    top:40px;
+    width:900px;
+    height:900px;
+    background:white;
+    border:3px solid #999;
+    box-shadow:0 0 20px rgba(0,0,0,0.5);
+    transform-origin:0 0;
+}
+
+canvas{
+    position:absolute;
+    left:0;
+    top:0;
+}
+
+#drawCanvas{
+    background:white;
+    z-index:1;
+}
+
+#guideCanvas{
+    background:transparent;
+    pointer-events:none;
+    z-index:2;
+}
+
+.symPanel{
+    position:absolute;
+    right:15px;
+    top:15px;
+    width:230px;
+    background:#181818ee;
+    border:1px solid #555;
+    border-radius:12px;
+    padding:10px;
+    z-index:10;
+}
+
+.hidden{
+    display:none;
+}
+
+.zoomBar{
+    position:absolute;
+    bottom:15px;
+    left:50%;
+    transform:translateX(-50%);
+    background:#181818ee;
+    padding:10px;
+    border-radius:12px;
+    display:flex;
+    gap:8px;
+    z-index:10;
+}
+
+.zoomBar button{
+    width:60px;
+}
+
+.layer{
+    display:flex;
+    gap:8px;
+    align-items:center;
+    background:#333;
+    padding:8px;
+    border-radius:8px;
+    margin:6px 0;
+}
+
+.thumb{
+    width:35px;
+    height:35px;
+    background:white;
+    border:1px solid #aaa;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+    <div class="side">
+
+        <button onclick="tool='brush'">Brush</button>
+        <button onclick="tool='eraser'">Eraser</button>
+        <button onclick="tool='pan'">Move</button>
+        <button onclick="undo()">Undo</button>
+        <button onclick="redo()">Redo</button>
+        <button onclick="toggleSymPanel()">Ruler</button>
+        <button onclick="clearCanvas()">Clear</button>
+        <button onclick="saveImage()">Save</button>
+
+    </div>
+
+    <div class="left">
+
+        <div class="panel">
+
+            <h3>Brush</h3>
+
+            <label>Warna</label>
+            <input id="color" type="color" value="#000000">
+
+            <label>Ukuran</label>
+            <input id="size" type="range" min="1" max="80" value="6">
+
+            <label>Opacity</label>
+            <input id="opacity" type="range" min="0.1" max="1" step="0.1" value="1">
+
+            <label>Brush Type</label>
+            <select id="brushType">
+                <option value="round">Round</option>
+                <option value="square">Square</option>
+                <option value="soft">Soft</option>
+            </select>
+
+        </div>
+
+        <div class="panel">
+
+            <h3>Canvas</h3>
+
+            <button onclick="fillWhite()">Kertas Putih</button>
+            <button onclick="fillColor()">Isi Warna</button>
+            <button onclick="resetView()">Reset Zoom</button>
+
+        </div>
+
+    </div>
+
+    <div class="canvasBox">
+
+        <div class="paper" id="paper">
+
+            <canvas id="drawCanvas" width="900" height="900"></canvas>
+
+            <canvas id="guideCanvas" width="900" height="900"></canvas>
+
+        </div>
+
+        <div class="symPanel" id="symPanel">
+
+            <h3>Symmetry Ruler</h3>
+
+            <label>Status</label>
+            <select id="symType" onchange="drawGuide()">
+                <option value="none">Mati</option>
+                <option value="mirror">Mirror</option>
+                <option value="radial">Radial</option>
+            </select>
+
+            <label>Jumlah</label>
+            <select id="symCount" onchange="drawGuide()">
+                <option value="2">2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+                <option value="6">6</option>
+                <option value="8">8</option>
+            </select>
+
+            <label>Opacity Garis</label>
+            <input id="guideOpacity" type="range" min="0" max="1" step="0.1" value="0.5" oninput="drawGuide()">
+
+            <button onclick="toggleGuide()">Sembunyikan / Tampilkan</button>
+
+            <button onclick="moveCenter(-20,0)">Center ←</button>
+            <button onclick="moveCenter(20,0)">Center →</button>
+            <button onclick="moveCenter(0,-20)">Center ↑</button>
+            <button onclick="moveCenter(0,20)">Center ↓</button>
+
+            <button onclick="saveRuler()">Simpan Ruler</button>
+            <button onclick="loadRuler()">Load Ruler</button>
+
+        </div>
+
+        <div class="zoomBar">
+
+            <button onclick="zoomOut()">-</button>
+            <button id="zoomText">100%</button>
+            <button onclick="zoomIn()">+</button>
+
+        </div>
+
+    </div>
+
+    <div class="right">
+
+        <div class="panel">
+
+            <h3>Layers</h3>
+
+            <div class="layer">
+                <span>👁</span>
+                <div class="thumb"></div>
+                <span>Sketch</span>
+            </div>
+
+            <div class="layer">
+                <span>👁</span>
+                <div class="thumb"></div>
+                <span>Line Art</span>
+            </div>
+
+            <div class="layer">
+                <span>👁</span>
+                <div class="thumb"></div>
+                <span>Color</span>
+            </div>
+
+        </div>
+
+    </div>
+
+</div>
+
+<script>
+const paper = document.getElementById("paper");
+
+const canvas = document.getElementById("drawCanvas");
+const ctx = canvas.getContext("2d");
+
+const guideCanvas = document.getElementById("guideCanvas");
+const guide = guideCanvas.getContext("2d");
+
+let tool = "brush";
+
+let drawing = false;
+let panning = false;
+
+let zoom = 1;
+let offsetX = 40;
+let offsetY = 40;
+
+let lastX = 0;
+let lastY = 0;
+
+let centerX = 450;
+let centerY = 450;
+
+let showGuide = true;
+
+let undoStack = [];
+let redoStack = [];
+
+function applyView(){
+
+    paper.style.transform =
+        `translate(${offsetX}px, ${offsetY}px) scale(${zoom})`;
+
+    document.getElementById("zoomText").innerText =
+        Math.round(zoom * 100) + "%";
+}
+
+applyView();
+
+function saveState(){
+
+    undoStack.push(
+        canvas.toDataURL()
+    );
+
+    if(undoStack.length > 20){
+        undoStack.shift();
+    }
+
+    redoStack = [];
+}
+
+function restore(data){
+
+    const img = new Image();
+
+    img.onload = function(){
+
+        ctx.clearRect(
+            0,
+            0,
+            canvas.width,
+            canvas.height
+        );
+
+        ctx.drawImage(
+            img,
+            0,
+            0
+        );
+    };
+
+    img.src = data;
+}
+
+function undo(){
+
+    if(undoStack.length){
+
+        redoStack.push(
+            canvas.toDataURL()
+        );
+
+        restore(
+            undoStack.pop()
+        );
+    }
+}
+
+function redo(){
+
+    if(redoStack.length){
+
+        undoStack.push(
+            canvas.toDataURL()
+        );
+
+        restore(
+            redoStack.pop()
+        );
+    }
+}
+
+function getPos(e){
+
+    const rect = canvas.getBoundingClientRect();
+
+    return {
+        x:(e.clientX - rect.left) / zoom,
+        y:(e.clientY - rect.top) / zoom
+    };
+}
+
+function start(e){
+
+    if(tool === "pan"){
+
+        panning = true;
+
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        return;
+    }
+
+    saveState();
+
+    drawing = true;
+
+    const p = getPos(e);
+
+    lastX = p.x;
+    lastY = p.y;
+}
+
+function move(e){
+
+    if(panning){
+
+        offsetX += e.clientX - lastX;
+        offsetY += e.clientY - lastY;
+
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        applyView();
+
+        return;
+    }
+
+    if(!drawing){
+        return;
+    }
+
+    const p = getPos(e);
+
+    drawSymmetry(
+        lastX,
+        lastY,
+        p.x,
+        p.y
+    );
+
+    lastX = p.x;
+    lastY = p.y;
+}
+
+function end(){
+
+    drawing = false;
+    panning = false;
+}
+
+function drawLine(x1,y1,x2,y2){
+
+    ctx.lineWidth =
+        document.getElementById("size").value;
+
+    ctx.globalAlpha =
+        document.getElementById("opacity").value;
+
+    ctx.strokeStyle =
+        tool === "eraser"
+        ? "white"
+        : document.getElementById("color").value;
+
+    const brush =
+        document.getElementById("brushType").value;
+
+    ctx.lineCap =
+        brush === "square"
+        ? "butt"
+        : "round";
+
+    ctx.lineJoin = "round";
+
+    if(brush === "soft"){
+        ctx.shadowBlur = 12;
+        ctx.shadowColor = ctx.strokeStyle;
+    }else{
+        ctx.shadowBlur = 0;
+    }
+
+    ctx.beginPath();
+    ctx.moveTo(x1,y1);
+    ctx.lineTo(x2,y2);
+    ctx.stroke();
+
+    ctx.globalAlpha = 1;
+    ctx.shadowBlur = 0;
+}
+
+function drawSymmetry(x1,y1,x2,y2){
+
+    drawLine(x1,y1,x2,y2);
+
+    const type =
+        document.getElementById("symType").value;
+
+    const count =
+        Number(
+            document.getElementById("symCount").value
+        );
+
+    if(type === "mirror"){
+
+        drawLine(
+            centerX - (x1 - centerX),
+            y1,
+            centerX - (x2 - centerX),
+            y2
+        );
+    }
+
+    if(type === "radial"){
+
+        for(let i = 1; i < count; i++){
+
+            const angle =
+                Math.PI * 2 / count * i;
+
+            const ax =
+                centerX +
+                (x1 - centerX) * Math.cos(angle) -
+                (y1 - centerY) * Math.sin(angle);
+
+            const ay =
+                centerY +
+                (x1 - centerX) * Math.sin(angle) +
+                (y1 - centerY) * Math.cos(angle);
+
+            const bx =
+                centerX +
+                (x2 - centerX) * Math.cos(angle) -
+                (y2 - centerY) * Math.sin(angle);
+
+            const by =
+                centerY +
+                (x2 - centerX) * Math.sin(angle) +
+                (y2 - centerY) * Math.cos(angle);
+
+            drawLine(
+                ax,
+                ay,
+                bx,
+                by
+            );
+        }
+    }
+}
+
+function drawGuide(){
+
+    guide.clearRect(
+        0,
+        0,
+        guideCanvas.width,
+        guideCanvas.height
+    );
+
+    if(!showGuide){
+        return;
+    }
+
+    const type =
+        document.getElementById("symType").value;
+
+    const count =
+        Number(
+            document.getElementById("symCount").value
+        );
+
+    if(type === "none"){
+        return;
+    }
+
+    guide.save();
+
+    guide.setLineDash([8,8]);
+
+    guide.strokeStyle =
+        `rgba(0,0,0,${document.getElementById("guideOpacity").value})`;
+
+    guide.lineWidth = 1;
+
+    if(type === "mirror"){
+
+        guide.beginPath();
+        guide.moveTo(centerX,0);
+        guide.lineTo(centerX,guideCanvas.height);
+        guide.stroke();
+    }
+
+    if(type === "radial"){
+
+        for(let i = 0; i < count; i++){
+
+            const angle =
+                Math.PI * 2 / count * i;
+
+            guide.beginPath();
+            guide.moveTo(centerX,centerY);
+
+            guide.lineTo(
+                centerX + Math.cos(angle) * 1200,
+                centerY + Math.sin(angle) * 1200
+            );
+
+            guide.stroke();
+        }
+    }
+
+    guide.beginPath();
+    guide.arc(centerX,centerY,7,0,Math.PI * 2);
+    guide.stroke();
+
+    guide.restore();
+}
+
+function toggleGuide(){
+
+    showGuide = !showGuide;
+
+    guideCanvas.style.display =
+        showGuide
+        ? "block"
+        : "none";
+
+    drawGuide();
+}
+
+function toggleSymPanel(){
+
+    document
+        .getElementById("symPanel")
+        .classList
+        .toggle("hidden");
+}
+
+function moveCenter(x,y){
+
+    centerX += x;
+    centerY += y;
+
+    drawGuide();
+}
+
+function zoomIn(){
+
+    zoom += 0.1;
+
+    if(zoom > 4){
+        zoom = 4;
+    }
+
+    applyView();
+}
+
+function zoomOut(){
+
+    zoom -= 0.1;
+
+    if(zoom < 0.3){
+        zoom = 0.3;
+    }
+
+    applyView();
+}
+
+function resetView(){
+
+    zoom = 1;
+    offsetX = 40;
+    offsetY = 40;
+
+    applyView();
+}
+
+function clearCanvas(){
+
+    saveState();
+
+    ctx.clearRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+}
+
+function fillWhite(){
+
+    saveState();
+
+    ctx.fillStyle = "white";
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+}
+
+function fillColor(){
+
+    saveState();
+
+    ctx.fillStyle =
+        document.getElementById("color").value;
+
+    ctx.fillRect(
+        0,
+        0,
+        canvas.width,
+        canvas.height
+    );
+}
+
+function saveImage(){
+
+    const link =
+        document.createElement("a");
+
+    link.download =
+        "gambar.png";
+
+    link.href =
+        canvas.toDataURL();
+
+    link.click();
+}
+
+function saveRuler(){
+
+    const data = {
+        type:document.getElementById("symType").value,
+        count:document.getElementById("symCount").value,
+        centerX:centerX,
+        centerY:centerY,
+        showGuide:showGuide
+    };
+
+    localStorage.setItem(
+        "rulerSetting",
+        JSON.stringify(data)
+    );
+
+    alert("Ruler disimpan!");
+}
+
+function loadRuler(){
+
+    const data =
+        JSON.parse(
+            localStorage.getItem("rulerSetting")
+        );
+
+    if(!data){
+        alert("Belum ada ruler tersimpan");
+        return;
+    }
+
+    document.getElementById("symType").value = data.type;
+    document.getElementById("symCount").value = data.count;
+
+    centerX = data.centerX;
+    centerY = data.centerY;
+    showGuide = data.showGuide;
+
+    guideCanvas.style.display =
+        showGuide
+        ? "block"
+        : "none";
+
+    drawGuide();
+
+    alert("Ruler berhasil diload!");
+}
+
+canvas.addEventListener("mousedown",start);
+canvas.addEventListener("mousemove",move);
+canvas.addEventListener("mouseup",end);
+canvas.addEventListener("mouseleave",end);
+
+guideCanvas.addEventListener("mousedown",start);
+guideCanvas.addEventListener("mousemove",move);
+guideCanvas.addEventListener("mouseup",end);
+guideCanvas.addEventListener("mouseleave",end);
+
+document.addEventListener("wheel",function(e){
+
+    if(!e.target.closest(".canvasBox")){
+        return;
+    }
+
+    e.preventDefault();
+
+    if(e.deltaY < 0){
+        zoomIn();
+    }else{
+        zoomOut();
+    }
+
+},{passive:false});
+
+drawGuide();
+</script>
+
+</body>
+</html>
